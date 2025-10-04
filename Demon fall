@@ -1,0 +1,654 @@
+-- 🔹 โหลด Fluent และ Addons
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/SaveManager.lua"))()
+local InterfaceManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/InterfaceManager.lua"))()
+
+-- 🔹 สร้างหน้าต่างหลัก
+local Window = Fluent:CreateWindow({
+    Title = "Tonkla Hub " .. Fluent.Version,
+    SubTitle = "by boss",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = true,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+-- 🔹 เพิ่มแท็บ
+local Tabs = {
+    TP = Window:AddTab({ Title = "TP", Icon = "map" }),
+    Autofarm = Window:AddTab({ Title = "Farm money", Icon = "sword" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+local Options = Fluent.Options
+
+do
+-- ✅ แจ้งเตือนโหลดเสร็จ
+Fluent:Notify({
+    Title = "✅ Tonkla Hub",
+    Content = "Loaded successfully!",
+    Duration = 3
+})
+
+-- 📦 Game Services
+local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local RunService = game:GetService("RunService")
+
+-- 🧍 Player Setup (ใช้ตัวแปร global เพื่อให้อัพเดทได้)
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local hrp = character:WaitForChild("HumanoidRootPart")
+local camera = workspace.CurrentCamera
+
+-- 🔧 ฟังก์ชันอัพเดท Character และ HRP
+local function UpdateCharacterReferences()
+    character = player.Character
+    if character then
+        hrp = character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            return true
+        end
+    end
+    return false
+end
+
+-- 🔧 ฟังก์ชันรอ Character พร้อม (รอจนกว่า HRP จะโหลดเสร็จ)
+local function WaitForCharacterReady()
+    local maxWait = 10
+    local waited = 0
+    
+    while waited < maxWait do
+        if UpdateCharacterReferences() then
+            -- รอเพิ่มเติมเล็กน้อยให้แน่ใจว่า Character โหลดเสร็จสมบูรณ์
+            task.wait(0.5)
+            return true
+        end
+        task.wait(0.5)
+        waited = waited + 0.5
+    end
+    
+    return false
+end
+
+-- 🔧 ตรวจสอบว่าตัวละครยังมีชีวิตอยู่หรือไม่
+local function IsCharacterAlive()
+    if not character or not character.Parent then
+        return false
+    end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+    
+    return true
+end
+
+-- 🔧 รอ Respawn และอัพเดท Character
+local function HandleDeath()
+    warn("⚠️ ตัวละครตาย! รอ Respawn...")
+    
+    Fluent:Notify({
+        Title = "💀 Character Died",
+        Content = "Waiting for respawn...",
+        Duration = 3
+    })
+    
+    -- รอให้ Character ใหม่โหลด
+    character = player.CharacterAdded:Wait()
+    
+    -- รอให้ HRP พร้อม
+    if WaitForCharacterReady() then
+        Fluent:Notify({
+            Title = "✅ Respawned",
+            Content = "Character ready, continuing farm...",
+            Duration = 2
+        })
+        return true
+    else
+        warn("❌ ไม่สามารถโหลด Character ใหม่ได้")
+        return false
+    end
+end
+
+-- 🔧 ตั้งค่า CharacterAdded Event
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    task.wait(1)
+    UpdateCharacterReferences()
+end)
+
+-- 🧭 ฟังก์ชันเทเลพอร์ต (ปรับปรุงให้ตรวจสอบ HRP ก่อนใช้งาน)
+local function TeleportTo(pos)
+    -- อัพเดท reference ก่อนใช้งาน
+    if not UpdateCharacterReferences() then
+        Fluent:Notify({
+            Title = "⚠️ Error",
+            Content = "ไม่เจอ HumanoidRootPart",
+            Duration = 3
+        })
+        return false
+    end
+
+    hrp.CFrame = CFrame.new(pos)
+    Fluent:Notify({
+        Title = "✅ Teleported!",
+        Content = "You teleported successfully.",
+        Duration = 2
+    })
+    return true
+end
+
+-- 🌍 จุดของ NPC
+local NPC_Locations = {
+    Kokushibo = Vector3.new(1828.2833251953125, 1116.072509765625, -5952.16015625),
+	GreenDemon = Vector3.new(1401.205810546875, 738.1997680664062, -6681.60498046875),
+	Barry = Vector3.new(-3214.059326171875, 703.7504272460938, -1190.9866943359375),
+	BlackMerchant = Vector3.new(-3392.895751953125, 705.2533569335938, -1597.455322265625),
+    Merchant = Vector3.new(831.019775390625, 757.9497680664062, -2246.58935546875),
+	Miner = Vector3.new(396.41912841796875, 755.15283203125, -2379.501708984375),
+    Ronoa = Vector3.new(-3410.87646484375, 706.7969360351562, -1553.2996826171875),
+    Rengoku = Vector3.new(1498.1634521484375, 1236.1920166015625, -356.324462890625),
+	Shinazugawa = Vector3.new(-2512.969970703125, 1161.8720703125, -1483.1199951171875),
+	Murata = Vector3.new(-2332.5078125, 1161.6719970703125, -1665.056884765625)
+}
+
+-- 🗺️ จุดของ Zones
+local Zone_Locations = {
+    Okuya = Vector3.new(-3203.818115234375, 703.953857421875, -1192.51025390625),
+    Kamakura = Vector3.new(-2148.07470703125, 1161.6719970703125, -1698.1744384765625),
+    Hayakawa = Vector3.new(497.5799255371094, 755.1527709960938, -1961.1221923828125),
+    Ent = Vector3.new(-5974.7314453125, 761.6246337890625, -6359.5556640625),
+	Raid = Vector3.new(6983.89892578125, 1802.301513671875, 1379.3487548828125)
+}
+
+-- 🔸 Dropdown 1: Teleport NPC
+local Dropdown_NPC = Tabs.TP:AddDropdown("Dropdown_NPC", {
+    Title = "Teleport to NPC",
+    Values = {"Kokushibo", "GreenDemon", "Barry", "BlackMerchant", "Merchant","Miner","Ronoa","Rengoku","Shinazugawa","Murata","Select"},
+    Multi = false,
+    Default = "Select",
+})
+Dropdown_NPC:SetValue("Select")
+
+Dropdown_NPC:OnChanged(function(Value)
+    local pos = NPC_Locations[Value]
+    if pos then TeleportTo(pos) end
+end)
+
+-- 🔸 Dropdown 2: Teleport Zone
+local Dropdown_Zone = Tabs.TP:AddDropdown("Dropdown_Zone", {
+    Title = "Teleport to Zone",
+    Values = {"Okuya", "Kamakura", "Hayakawa", "Ent","Raid","Select"},
+    Multi = false,
+    Default = "Select",
+})
+
+Dropdown_Zone:SetValue("select")
+
+Dropdown_Zone:OnChanged(function(Value)
+    local pos = Zone_Locations[Value]
+    if pos then TeleportTo(pos) end
+end)
+
+-- 🎯 Item Names
+local itemNames = {
+	"Ancient Coin", "Bronze Jar", "Copper Goblet", "Gold Crown",
+	"Gold Goblet", "Gold Jar", "Golden Ring", "Green Jewel",
+	"Red Jewel", "Rusty Goblet", "Silver Goblet", "Silver Jar", "Silver Ring"
+}
+
+-- 🧠 State Machine
+local STATE = {
+	CHECKING_MONEY = "CHECKING_MONEY",
+	BUYING_UNKNOWN_ITEMS = "BUYING_UNKNOWN_ITEMS",
+	COLLECTING_TRINKETS = "COLLECTING_TRINKETS",
+}
+
+local currentState = STATE.CHECKING_MONEY
+local collectedItems = {}
+local tpHistory = {}
+local isProcessing = false
+local lastSellTime = tick()
+
+-- 🧩 Utilities
+local function LogState(message)
+	print(string.format("🔷 [%s] %s", currentState, message))
+end
+
+local function GetCurrentMoney()
+	local success, result = pcall(function()
+		local interface = player:WaitForChild("PlayerGui", 5):FindFirstChild("Interface")
+		if not interface then return nil end
+		local hud = interface:FindFirstChild("HUD")
+		if not hud then return nil end
+		local coin = hud:FindFirstChild("Coin")
+		if not coin then return nil end
+		local amount = coin:FindFirstChild("Amount")
+		if not amount then return nil end
+		local cleanText = amount.Text:gsub(",", "")
+		return tonumber(cleanText)
+	end)
+	return success and result or nil
+end
+
+-- 💠 ฟังก์ชันซื้อ Unknown Item (ปรับปรุง)
+local function BuyUnknownItemOnce()
+	-- ตรวจสอบว่าตัวละครยังมีชีวิตอยู่
+	if not IsCharacterAlive() then
+		if not HandleDeath() then
+			return false
+		end
+	end
+	
+	-- อัพเดท reference ก่อนใช้งาน
+	if not UpdateCharacterReferences() then
+		warn("⚠️ ไม่สามารถอัพเดท Character Reference ได้")
+		return false
+	end
+	
+	LogState("เริ่มซื้อ Unknown Item จาก Black Merchant")
+	
+	local npcsFolder = workspace:FindFirstChild("Npcs")
+	if not npcsFolder then 
+		warn("⚠️ ไม่มี workspace.Npcs")
+		return false
+	end
+
+	local merchant = npcsFolder:FindFirstChild("Black Merchant")
+	if not merchant or not merchant:IsA("Model") then 
+		warn("⚠️ ไม่มี Model 'Black Merchant'")
+		return false
+	end
+
+	local merchantHRP = merchant:FindFirstChild("HumanoidRootPart")
+	if not merchantHRP then 
+		warn("⚠️ ไม่มี HumanoidRootPart ใน Black Merchant")
+		return false
+	end
+
+	local merchantCFrame = merchantHRP.CFrame
+	local offset = Vector3.new(0, 0, -1)
+	local targetCFrame = merchantCFrame * CFrame.new(offset)
+	local finalCFrame = CFrame.new(targetCFrame.Position, merchantHRP.Position)
+	
+	hrp.CFrame = finalCFrame
+
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.new(camera.CFrame.Position, merchantHRP.Position)
+	task.wait(0.2)
+	camera.CameraType = Enum.CameraType.Custom
+
+	LogState("✅ เทเลพอร์ตและหันกล้องเรียบร้อย")
+	task.wait(0.3)
+
+	local screenPos, onScreen = camera:WorldToViewportPoint(merchantHRP.Position)
+	if not onScreen then
+		warn("⚠️ Black Merchant อยู่นอกจอ")
+		return false
+	end
+
+	local x, y = screenPos.X, screenPos.Y
+	task.wait(0.3)
+	VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+	task.wait(0.3)
+	VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+	task.wait(0.3)
+	
+	LogState(string.format("🖱️ คลิกที่ Black Merchant (%.0f, %.0f)", x, y))
+
+	task.wait(2)
+
+	local interface = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("Interface")
+	if not interface then 
+		warn("⚠️ ไม่มี PlayerGui.Interface")
+		return false
+	end
+
+	local dialogue = interface:FindFirstChild("Dialogue")
+	if not dialogue then 
+		warn("⚠️ ไม่มี Interface.Dialogue")
+		return false
+	end
+
+	local answers = dialogue:FindFirstChild("Answers")
+	if not answers then 
+		warn("⚠️ ไม่มี Dialogue.Answers")
+		return false
+	end
+
+	for _, answer in ipairs(answers:GetChildren()) do
+		if answer:IsA("TextButton") and answer.Text == "Unknown Item" then
+			LogState("✅ เจอปุ่ม Unknown Item")
+			
+			GuiService.SelectedObject = answer
+			task.wait(0.1)
+			
+			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+			task.wait(0.1)
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+			task.wait(0.1)
+			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.BackSlash, false, game)
+			task.wait(0.1)
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.BackSlash, false, game)
+			
+			LogState("↩️ กด Enter สำเร็จ - ซื้อแล้ว 1 ครั้ง")
+			task.wait(2)
+			return true
+		end
+	end
+	
+	warn("❌ ไม่พบปุ่ม Unknown Item")
+	return false
+end
+
+local function BuyUntilBroke()
+	LogState("💸 เริ่มซื้อ Unknown Items จนเงินหมด!")
+	
+	local buyCount = 0
+	while true do
+		-- ตรวจสอบว่าตัวละครยังมีชีวิตอยู่
+		if not IsCharacterAlive() then
+			if not HandleDeath() then
+				warn("❌ ไม่สามารถ Respawn ได้ ยกเลิกการซื้อ")
+				break
+			end
+		end
+		
+		local currentMoney = GetCurrentMoney()
+		
+		if not currentMoney then
+			warn("⚠️ ไม่สามารถเช็คเงินได้ รอ 3 วินาที...")
+			task.wait(3)
+			continue
+		end
+		
+		LogState(string.format("💰 เงินปัจจุบัน: %d", currentMoney))
+		
+		if currentMoney < 3000 then
+			LogState(string.format("✅ ซื้อครบแล้ว %d ครั้ง! เงินเหลือ %d (น้อยกว่า 3000)", buyCount, currentMoney))
+			break
+		end
+		
+		-- ซื้อ 1 ครั้ง
+		local success = BuyUnknownItemOnce()
+		if success then
+			buyCount = buyCount + 1
+			LogState(string.format("✅ ซื้อสำเร็จ ครั้งที่ %d", buyCount))
+		else
+			warn("⚠️ ซื้อไม่สำเร็จ รอ 5 วินาทีแล้วลองใหม่...")
+			task.wait(5)
+		end
+		
+		task.wait(2)
+	end
+	
+	LogState("🎉 จบโหมดซื้อของ!")
+end
+
+local function SellTrinkets()
+	-- ตรวจสอบว่าตัวละครยังมีชีวิตอยู่
+	if not IsCharacterAlive() then
+		if not HandleDeath() then
+			return false
+		end
+	end
+	
+	-- อัพเดท reference
+	if not UpdateCharacterReferences() then
+		warn("⚠️ ไม่สามารถอัพเดท Character Reference ได้")
+		return false
+	end
+	
+	LogState("🛒 เริ่มขายของให้ Merchant")
+	
+	local targetCFrame = CFrame.new(
+		-3636.66089, 707.903442, -1486.36609,
+		-0.964776456, 4.56531453e-08, -0.26307112,
+		6.97703584e-08, 1, -8.2333834e-08,
+		0.26307112, -9.7788309e-08, -0.964776456
+	)
+
+	hrp.CFrame = targetCFrame
+	task.wait(0.5)
+
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = targetCFrame
+	task.wait(1)
+	camera.CameraType = Enum.CameraType.Custom
+	camera.CameraSubject = hrp
+
+	task.wait(2)
+	local viewportSize = camera.ViewportSize
+	local centerX, centerY = viewportSize.X / 2, viewportSize.Y / 2
+
+	VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 0)
+	task.wait(0.3)
+	VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 0)
+	task.wait(2)
+
+	local answersFolder = player.PlayerGui:WaitForChild("Interface"):WaitForChild("Dialogue"):WaitForChild("Answers")
+	local selectedButton = nil
+
+	for _, btn in ipairs(answersFolder:GetChildren()) do
+		if btn:IsA("TextButton") and btn.Text == "I want to sell all my trinkets" then
+			selectedButton = btn
+			break
+		end
+	end
+
+	if selectedButton then
+		GuiService.SelectedObject = selectedButton
+		LogState("✅ ซีเลกปุ่มขายของ")
+		
+		task.wait(0.1)
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+		task.wait(0.1)
+		VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+		task.wait(0.1)
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.BackSlash, false, game)
+		task.wait(0.1)
+		VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.BackSlash, false, game)
+		
+		LogState("💡 ขายของสำเร็จ")
+	else
+		warn("❌ ไม่พบปุ่มขายของ")
+	end
+
+	task.wait(10)
+	return true
+end
+
+local function CollectOneTrinket()
+	-- ตรวจสอบว่าตัวละครยังมีชีวิตอยู่
+	if not IsCharacterAlive() then
+		if not HandleDeath() then
+			return false
+		end
+		-- รอสักครู่หลัง Respawn
+		task.wait(2)
+	end
+	
+	-- อัพเดท reference
+	if not UpdateCharacterReferences() then
+		warn("⚠️ ไม่สามารถอัพเดท Character Reference ได้")
+		return false
+	end
+	
+	for _, obj in ipairs(workspace:GetChildren()) do
+		if table.find(itemNames, obj.Name) and not collectedItems[obj] then
+			local count = tpHistory[obj] or 0
+			if count < 2 then
+				-- ตรวจสอบอีกครั้งก่อน Teleport
+				if not IsCharacterAlive() then
+					if not HandleDeath() then
+						return false
+					end
+					if not UpdateCharacterReferences() then
+						return false
+					end
+				end
+				
+				local targetCFrame
+				if obj.PrimaryPart then
+					targetCFrame = obj.PrimaryPart.CFrame + Vector3.new(0, 3, 0)
+				else
+					local rootPart = obj:FindFirstChildWhichIsA("BasePart")
+					if rootPart then
+						targetCFrame = rootPart.CFrame + Vector3.new(0, 3, 0)
+					end
+				end
+
+				if targetCFrame then
+					hrp.CFrame = targetCFrame
+				end
+
+				task.wait(0.3)
+
+				local hrpPos = hrp.Position
+				local camPos = hrpPos + Vector3.new(0, 15, 0)
+				camera.CFrame = CFrame.new(camPos, hrpPos)
+				task.wait(0.4)
+
+				local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+				if prompt then
+					fireproximityprompt(prompt)
+					LogState("🎯 เก็บแล้ว: " .. obj.Name)
+					collectedItems[obj] = true
+				else
+					LogState("⚠️ หา prompt ไม่เจอ: " .. obj.Name)
+				end
+
+				tpHistory[obj] = count + 1
+				task.wait(1)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- 🔧 ฟังก์ชัน Reset State
+local function ResetFarmState()
+	isProcessing = false
+	currentState = STATE.CHECKING_MONEY
+	collectedItems = {}
+	tpHistory = {}
+	lastSellTime = tick()
+	LogState("🔄 รีเซ็ต State เรียบร้อยแล้ว")
+end
+
+------------------------------------------------------
+-- 🎛️ สร้าง Toggle เปิด/ปิดระบบ Auto Farm
+------------------------------------------------------
+
+local AutoFarmEnabled = false
+local AutoFarmLoop = nil
+
+local Toggle = Tabs.Autofarm:AddToggle("AutoFarmToggle", {
+    Title = "Auto Farm System",
+    Default = false,
+    Description = "เปิด/ปิด ระบบฟาร์มอัตโนมัติ"
+})
+
+Toggle:OnChanged(function(Value)
+    AutoFarmEnabled = Value
+    if Value then
+        -- ตรวจสอบ Character ก่อนเริ่ม
+        if not WaitForCharacterReady() then
+            Fluent:Notify({
+                Title = "❌ Error",
+                Content = "Character ไม่พร้อม ไม่สามารถเริ่มได้",
+                Duration = 3
+            })
+            Toggle:SetValue(false)
+            return
+        end
+        
+        -- รีเซ็ต State ก่อนเริ่มใหม่
+        ResetFarmState()
+        
+        Fluent:Notify({
+            Title = "✅ Auto Farm เปิดแล้ว!",
+            Content = "ระบบเริ่มทำงาน...",
+            Duration = 3
+        })
+
+        AutoFarmLoop = task.spawn(function()
+            task.wait(3)
+            LogState("🚀 ระบบเริ่มทำงานแล้ว!")
+
+            while AutoFarmEnabled do
+                if not isProcessing then
+                    -- ตรวจสอบ Character ก่อนทำงานทุกครั้ง
+                    if not IsCharacterAlive() then
+                        if not HandleDeath() then
+                            warn("❌ Character ไม่พร้อม รอ 5 วินาที...")
+                            task.wait(5)
+                            continue
+                        end
+                    end
+                    
+                    isProcessing = true
+                    local currentMoney = GetCurrentMoney()
+                    
+                    if currentMoney then
+                        LogState("💰 เงินปัจจุบัน: " .. currentMoney)
+                        
+                        if currentMoney >= 90000 then
+                            currentState = STATE.BUYING_UNKNOWN_ITEMS
+                            BuyUntilBroke()
+                            currentState = STATE.COLLECTING_TRINKETS
+                        else
+                            if tick() - lastSellTime >= 450 then
+                                SellTrinkets()
+                                lastSellTime = tick()
+                            else
+                                CollectOneTrinket()
+                            end
+                        end
+                    else
+                        warn("⚠️ อ่านจำนวนเงินไม่ได้")
+                    end
+                    isProcessing = false
+                end
+                task.wait(2)
+            end
+            
+            -- รีเซ็ต State เมื่อปิด
+            ResetFarmState()
+        end)
+    else
+        Fluent:Notify({
+            Title = "🛑 Auto Farm หยุดแล้ว",
+            Content = "ระบบฟาร์มหยุดทำงานเรียบร้อย",
+            Duration = 3
+        })
+        if AutoFarmLoop then
+            task.cancel(AutoFarmLoop)
+            AutoFarmLoop = nil
+        end
+        -- รีเซ็ต State เมื่อปิด
+        ResetFarmState()
+    end
+end)
+end
+
+-- 🧩 ตั้งค่าระบบ Save / Interface
+SaveManager:SetLibrary(Fluent)
+InterfaceManager:SetLibrary(Fluent)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({})
+InterfaceManager:SetFolder("TonklaHub")
+SaveManager:SetFolder("TonklaHub/Configs")
+InterfaceManager:BuildInterfaceSection(Tabs.Settings)
+SaveManager:BuildConfigSection(Tabs.Settings)
+
+-- 🔹 เลือกแท็บเริ่มต้น
+Window:SelectTab(1)
+
+-- 🔹 โหลด Auto Config ถ้ามี
+SaveManager:LoadAutoloadConfig()
