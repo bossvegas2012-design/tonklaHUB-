@@ -153,7 +153,8 @@ local NPC_Locations = {
     Ronoa = Vector3.new(-3410.87646484375, 706.7969360351562, -1553.2996826171875),
     Rengoku = Vector3.new(1498.1634521484375, 1236.1920166015625, -356.324462890625),
 	Shinazugawa = Vector3.new(-2512.969970703125, 1161.8720703125, -1483.1199951171875),
-	Murata = Vector3.new(-2332.5078125, 1161.6719970703125, -1665.056884765625)
+	Murata = Vector3.new(-2332.5078125, 1161.6719970703125, -1665.056884765625),
+	Ubuyashiki = Vector3.new(-1961.1181640625, 874.1122436523438, -6500.50537109375)
 }
 
 -- 🗺️ จุดของ Zones
@@ -162,13 +163,14 @@ local Zone_Locations = {
     Kamakura = Vector3.new(-2148.07470703125, 1161.6719970703125, -1698.1744384765625),
     Hayakawa = Vector3.new(497.5799255371094, 755.1527709960938, -1961.1221923828125),
     Ent = Vector3.new(-5974.7314453125, 761.6246337890625, -6359.5556640625),
+	SlayerCorps = Vector3.new(-1799.4991455078125, 871.5386962890625, -6151.53125),
 	Raid = Vector3.new(6983.89892578125, 1802.301513671875, 1379.3487548828125)
 }
 
 -- 🔸 Dropdown 1: Teleport NPC
 local Dropdown_NPC = Tabs.TP:AddDropdown("Dropdown_NPC", {
     Title = "Teleport to NPC",
-    Values = {"Kokushibo", "GreenDemon", "Barry", "BlackMerchant", "Merchant","Miner","Ronoa","Rengoku","Shinazugawa","Murata","Select"},
+    Values = {"Kokushibo", "GreenDemon", "Barry", "BlackMerchant", "Merchant","Miner","Ronoa","Rengoku","Shinazugawa","Murata","Ubuyashiki","Select"},
     Multi = false,
     Default = "Select",
 })
@@ -182,7 +184,7 @@ end)
 -- 🔸 Dropdown 2: Teleport Zone
 local Dropdown_Zone = Tabs.TP:AddDropdown("Dropdown_Zone", {
     Title = "Teleport to Zone",
-    Values = {"Okuya", "Kamakura", "Hayakawa", "Ent","Raid","Select"},
+    Values = {"Okuya", "Kamakura", "Hayakawa", "Ent","Raid","SlayerCorps","Select"},
     Multi = false,
     Default = "Select",
 })
@@ -511,6 +513,14 @@ local function CollectOneTrinket()
 				local hrpPos = hrp.Position
 				local camPos = hrpPos + Vector3.new(0, 15, 0)
 				camera.CFrame = CFrame.new(camPos, hrpPos)
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
 				task.wait(0.4)
 
 				local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
